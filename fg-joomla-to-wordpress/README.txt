@@ -4,7 +4,7 @@ Plugin Uri: https://wordpress.org/plugins/fg-joomla-to-wordpress/
 Tags: joomla, mambo, elxis, import, migration
 Requires at least: 4.5
 Tested up to: 7.2
-Stable tag: 4.35.1
+Stable tag: 4.37.0
 Requires PHP: 5.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -242,6 +242,9 @@ https://www.youtube.com/watch?v=bXOQ70s6YS8
 
 == Changelog ==
 
+= 4.37.0 =
+* Fixed: Potential SQL injections
+
 = 4.35.1 =
 * Tested with WordPress 7.2
 
@@ -433,9 +436,5 @@ https://www.youtube.com/watch?v=bXOQ70s6YS8
 
 == Upgrade Notice ==
 
-= 4.35.1 =
-Tested with WordPress 7.2
-
-= 4.35.0 =
-New translation: Czech (thanks to Michal Janata)
-New: Add the columns "extension" and "params" in the function get_component_categories() (used by JEvents)
+= 4.37.0 =
+Fixed: Potential SQL injections

@@ -140,7 +140,7 @@ if ( !class_exists('FG_Joomla_to_WordPress_Weblinks', false) ) {
 					SELECT l.id, l.title, l.url, l.description, l.ordering, l.date, l.catid
 					FROM {$prefix}weblinks l
 					WHERE l.published = 1
-					AND l.id > '$last_id'
+					AND l.id > '" . (int)$last_id . "'
 					ORDER BY l.id
 				";
 			} else {
@@ -148,7 +148,7 @@ if ( !class_exists('FG_Joomla_to_WordPress_Weblinks', false) ) {
 					SELECT l.id, l.title, l.url, l.description, l.ordering, l.created AS date, l.catid
 					FROM {$prefix}weblinks l
 					WHERE l.state = 1
-					AND l.id > '$last_id'
+					AND l.id > '" . (int)$last_id . "'
 					ORDER BY l.id
 				";
 			}

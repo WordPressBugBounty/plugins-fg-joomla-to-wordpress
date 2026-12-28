@@ -1141,14 +1141,14 @@ SQL;
 					$sql = "
 						SELECT COUNT(*) AS nb
 						FROM {$prefix}categories c
-						WHERE c.section = '$extension'
+						WHERE c.section = '" . esc_sql($extension) . "'
 					";
 				}
 			} else { // Joomla > 1.5
 				$sql = "
 					SELECT COUNT(*) AS nb
 					FROM {$prefix}categories c
-					WHERE c.extension = '$extension'
+					WHERE c.extension = '" . esc_sql($extension) . "'
 				";
 			}
 			$sql .= "AND c.published >= 0 -- Don't import the deleted categories\n";
@@ -1194,7 +1194,7 @@ SQL;
 			$sql = "
 				SELECT COUNT(*) AS nb
 				FROM {$prefix}categories c
-				WHERE $extension_field = '$component'
+				WHERE $extension_field = '" . esc_sql($component) . "'
 			";
 			$result = $this->joomla_query($sql);
 			$cat_count = isset($result[0]['nb'])? $result[0]['nb'] : 0;
@@ -2072,7 +2072,7 @@ SQL;
 				$sql = "
 					SELECT CONCAT('s', s.id) AS id, s.title, IF(s.alias <> '', s.alias, s.name) AS name, s.description, 0 AS parent_id, '' AS date
 					FROM {$prefix}sections s
-					WHERE s.id > '$last_section_id'
+					WHERE s.id > '" . (int)$last_section_id . "'
 					ORDER BY s.id
 					LIMIT $limit
 				";
@@ -2109,7 +2109,7 @@ SQL;
 				}
 				$limit = '';
 			} else {
-				$id_criteria = "AND c.id > '$last_category_id'";
+				$id_criteria = "AND c.id > '" . (int)$last_category_id . "'";
 				$order = 'ORDER BY c.id';
 				$limit = "LIMIT $chunks";
 			}
@@ -2223,8 +2223,8 @@ SQL;
 			$sql = "
 				SELECT c.id, c.title, $name_field AS name, c.description, c.parent_id, $date_field, $extension_field, c.params
 				FROM {$prefix}categories c
-				WHERE $extension_field = '$component'
-				AND c.id > '$last_category_metakey'
+				WHERE $extension_field = '" . esc_sql($component) . "'
+				AND c.id > '" . esc_sql($last_category_metakey) . "'
 				ORDER BY c.id
 			";
 			$sql = apply_filters('fgj2wp_get_categories_sql', $sql, $prefix);
@@ -2268,7 +2268,7 @@ SQL;
 				$extra_joins
 				WHERE p.state >= -1 -- don't get the trash
 				$extra_criteria
-				AND p.id > '$last_joomla_id'
+				AND p.id > '" . (int)$last_joomla_id . "'
 				ORDER BY p.id
 				LIMIT $limit
 			";
@@ -3278,14 +3278,14 @@ SQL;
 				$sql = "
 					SELECT `params`
 					FROM {$prefix}extensions
-					WHERE `element` = '$extension'
+					WHERE `element` = '" . esc_sql($extension) . "'
 					ORDER BY `extension_id`
 				";
 			} elseif ( $this->table_exists('components') ) {
 				$sql = "
 					SELECT `params`
 					FROM {$prefix}components
-					WHERE `option` = '$extension'
+					WHERE `option` = '" . esc_sql($extension) . "'
 					ORDER BY `id`
 				";
 			} else {
@@ -3315,8 +3315,8 @@ SQL;
 				$sql = "
 					SELECT `manifest_cache`
 					FROM {$prefix}extensions
-					WHERE `element` = '$extension'
-					AND `type` = '$type'
+					WHERE `element` = '" . esc_sql($extension) . "'
+					AND `type` = '" . esc_sql($type) . "'
 					ORDER BY `extension_id`
 				";
 				$result = $this->joomla_query($sql);

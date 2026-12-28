@@ -455,9 +455,9 @@ if ( !class_exists('FG_Joomla_to_WordPress_Modules_Check', false) ) {
 			$prefix = $this->plugin->plugin_options['prefix'];
 			$sql = '';
 			if ( $this->plugin->table_exists('extensions') ) {
-				$sql = "SELECT COUNT(*) AS nb FROM {$prefix}extensions WHERE element = '$extension' AND enabled = 1";
+				$sql = "SELECT COUNT(*) AS nb FROM {$prefix}extensions WHERE element = '" . esc_sql($extension) . "' AND enabled = 1";
 			} elseif ( $this->plugin->table_exists('components') ) {
-				$sql = "SELECT COUNT(*) AS nb FROM {$prefix}components WHERE option = 'com_$extension' AND enabled = 1";
+				$sql = "SELECT COUNT(*) AS nb FROM {$prefix}components WHERE option = 'com_" . esc_sql($extension) . "' AND enabled = 1";
 			}
 			return ($this->count_sql($sql) > 0);
 		}
@@ -474,7 +474,7 @@ if ( !class_exists('FG_Joomla_to_WordPress_Modules_Check', false) ) {
 			$prefix = $this->plugin->plugin_options['prefix'];
 			$sql = '';
 			if ( $this->plugin->table_exists('plugins') ) {
-				$sql = "SELECT COUNT(*) AS nb FROM {$prefix}plugins WHERE element = '$plugin' AND published = 1";
+				$sql = "SELECT COUNT(*) AS nb FROM {$prefix}plugins WHERE element = '" . esc_sql($plugin) . "' AND published = 1";
 			}
 			return ($this->count_sql($sql) > 0);
 		}
