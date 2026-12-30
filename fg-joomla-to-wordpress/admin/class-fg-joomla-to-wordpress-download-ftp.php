@@ -51,8 +51,10 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_FTP', false) ) {
 		public function list_directory($directory) {
 			$files = array();
 			
-			if ( $this->is_connected() ) {
-				$full_directory = trailingslashit($this->plugin->ftp_options['basedir']) . $directory;
+			$full_directory = trailingslashit($this->plugin->ftp_options['basedir']) . $directory;
+			
+			// Security check: directories outside the FTP base directory are not listed (prevent path traversal)
+			if ( $this->is_connected() && $this->is_safe_path($full_directory) ) {
 				$ftp_dir_list = $this->ftp->dirlist($full_directory, false);
 				if ( is_array($ftp_dir_list) ) {
 					$files = array_keys($ftp_dir_list);
@@ -73,6 +75,12 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_FTP', false) ) {
 		public function is_dir($path) {
 			$path = preg_replace('#^'. preg_quote(trailingslashit($this->plugin->plugin_options['url'])) . '#', '', $path); // Remove the http and the domain
 			$full_path = trailingslashit($this->plugin->ftp_options['basedir']) . $path;
+			
+			// Security check: directories outside the FTP base directory are not detected (prevent path traversal)
+			if ( !$this->is_safe_path($full_path) ) {
+				return false;
+			}
+			
 			return $this->ftp->is_dir($full_path);
 		}
 
@@ -87,6 +95,13 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_FTP', false) ) {
 			if ( $this->is_connected() ) {
 				$filename = preg_replace('#^'. preg_quote(trailingslashit($this->plugin->plugin_options['url'])) . '#', '', $source); // Remove the http and the domain
 				$filename = trailingslashit($this->plugin->ftp_options['basedir']) . $filename; // Add the FTP base directory
+				
+				// Security check: files outside the FTP base directory are not downloaded (prevent path traversal)
+				if ( !$this->is_safe_path($filename) ) {
+					trigger_error(__('File outside the FTP base directory', 'fg-joomla-to-wordpress'), E_USER_WARNING);
+					return false;
+				}
+				
 				$content = $this->ftp->get_contents($filename);
 				
 				// Display error
@@ -124,6 +139,18 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_FTP', false) ) {
 				} else {
 					// FTP and FTPS
 					$this->ftp = new WP_Filesystem_FTPext($this->plugin->ftp_options);
+					// Close the FTP connection at end of request, before WP_Filesystem_FTPext::__destruct() runs.
+					// The @ operator suppresses the harmless OpenSSL warning "SSL_read on shutdown: unexpected eof"
+					// emitted by ftp_close() when an FTPS server closes the connection without a TLS close_notify alert.
+					// Registered here (before connect()) so the warning is also avoided when the connection test FAILS,
+					// not only on success; nulling link prevents __destruct() from closing it again.
+					$ftp = $this->ftp;
+					register_shutdown_function(function() use ($ftp) {
+						if ( isset($ftp->link) && $ftp->link ) {
+							@ftp_close( $ftp->link );
+							$ftp->link = null;
+						}
+					});
 				}
 				if ( $this->ftp->connect() ) {
 					if ( $this->ftp->is_dir($this->plugin->ftp_options['basedir']) ) {
@@ -158,6 +185,40 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_FTP', false) ) {
 				$result = $this->login(); // Try to reconnect
 			}
 			return $result;
+		}
+		
+		/**
+		 * Check if a path is located inside the FTP base directory
+		 *
+		 * Security check against path traversal: the "." and ".." segments are resolved and the
+		 * path must never leave the base directory.
+		 *
+		 * @param string $path Path to check (prefixed with the FTP base directory)
+		 * @return boolean Safe path?
+		 */
+		private function is_safe_path($path) {
+			// Count the segments of the base directory
+			$base_depth = 0;
+			foreach ( explode('/', $this->plugin->ftp_options['basedir']) as $segment ) {
+				if ( $segment !== '' && $segment !== '.' ) {
+					$base_depth++;
+				}
+			}
+			
+			// Resolve the "." and ".." segments of the path
+			$depth = 0;
+			foreach ( explode('/', $path) as $segment ) {
+				if ( $segment === '..' ) {
+					$depth--;
+					if ( $depth < $base_depth ) {
+						return false; // The path tries to escape the base directory
+					}
+				} elseif ( $segment !== '' && $segment !== '.' ) {
+					$depth++;
+				}
+			}
+			
+			return true;
 		}
 		
 	}

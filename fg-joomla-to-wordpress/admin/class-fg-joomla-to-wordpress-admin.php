@@ -368,6 +368,12 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 		 * @return object Result to return to the caller
 		 */
 		public function dispatch($action) {
+			// Security check: only users with the 'import' capability can run actions.
+			// WP-CLI and cron are exempted (no HTTP user context), like the nonce checks below.
+			if ( !defined('WP_CLI') && !defined('DOING_CRON') && !current_user_can( 'import' ) ) {
+				wp_die( __('You are not allowed to run this action.', 'fg-joomla-to-wordpress'), '', array( 'response' => 403 ) );
+			}
+
 			$timeout = defined('IMPORT_TIMEOUT')? IMPORT_TIMEOUT : 7200; // 2 hours
 			set_time_limit($timeout);
 

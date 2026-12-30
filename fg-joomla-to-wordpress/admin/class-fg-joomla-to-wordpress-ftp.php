@@ -42,6 +42,8 @@ if ( !class_exists('FG_Joomla_to_WordPress_FTP', false) ) {
 			$options = get_option('fgj2wp_ftp_options');
 			if ( is_array($options) ) {
 				$this->plugin->ftp_options = array_merge($this->plugin->ftp_options, $options);
+				// The FTP password is stored encrypted at rest: decrypt it for runtime use
+				$this->plugin->ftp_options['password'] = $this->decrypt_password($this->plugin->ftp_options['password']);
 			}
 		}
 		
@@ -67,7 +69,8 @@ if ( !class_exists('FG_Joomla_to_WordPress_FTP', false) ) {
 			$data['ftp_host'] = $this->plugin->ftp_options['hostname'];
 			$data['ftp_port'] = $this->plugin->ftp_options['port'];
 			$data['ftp_login'] = $this->plugin->ftp_options['username'];
-			$data['ftp_password'] = $this->plugin->ftp_options['password'];
+			// Never send the FTP password to the browser: the field is left blank and a blank submit keeps the stored value
+			$data['ftp_password'] = '';
 			$data['ftp_connection_type'] = $this->plugin->ftp_options['connection_type'];
 			$data['ftp_dir'] = $this->plugin->ftp_options['basedir'];
 			require('partials/ftp-settings.php');
@@ -78,8 +81,18 @@ if ( !class_exists('FG_Joomla_to_WordPress_FTP', false) ) {
 		 * 
 		 */
 		public function save_ftp_settings() {
-			$this->plugin->ftp_options = array_merge($this->plugin->ftp_options, $this->validate_form_info());
-			update_option('fgj2wp_ftp_options', $this->plugin->ftp_options);
+			$posted = $this->validate_form_info();
+			if ( $posted['password'] === '' ) {
+				// The password field is left blank on purpose: keep the stored value instead of wiping it
+				$posted['password'] = $this->plugin->ftp_options['password'];
+			}
+			// Update the runtime options. The password stays in plaintext for the current request:
+			// test_connection() and imports authenticate against the FTP server with it.
+			$this->plugin->ftp_options = array_merge($this->plugin->ftp_options, $posted);
+			// Persist a storage-only copy with the password encrypted at rest (the browser never receives it back)
+			$stored = $this->plugin->ftp_options;
+			$stored['password'] = $this->encrypt_password($posted['password']);
+			update_option('fgj2wp_ftp_options', $stored);
 		}
 		
 		/**
@@ -171,6 +184,61 @@ if ( !class_exists('FG_Joomla_to_WordPress_FTP', false) ) {
 				}
 			}
 			return $result;
+		}
+		
+		/**
+		 * Encryption key derived from the WordPress auth salt
+		 *
+		 * @return string Binary encryption key
+		 */
+		private function get_encryption_key() {
+			return hash('sha256', 'fg-joomla-to-wordpress-ftp|' . wp_salt('auth'), true);
+		}
+		
+		/**
+		 * Encrypt the FTP password for storage in wp_options
+		 *
+		 * @param string $password Plain password
+		 * @return string Encrypted password (ENCv1: marker), or the input when encryption is unavailable
+		 */
+		private function encrypt_password($password) {
+			if ( $password === '' || !function_exists('openssl_encrypt') ) {
+				return $password;
+			}
+			$cipher = 'aes-256-gcm';
+			if ( !in_array($cipher, openssl_get_cipher_methods()) ) {
+				return $password; // OpenSSL unavailable: fall back to plaintext storage
+			}
+			$iv  = random_bytes(12);
+			$tag = '';
+			$encrypted = openssl_encrypt($password, $cipher, $this->get_encryption_key(), OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+			if ( $encrypted === false ) {
+				return $password;
+			}
+			return 'ENCv1:' . base64_encode($iv . $tag . $encrypted);
+		}
+		
+		/**
+		 * Decrypt the stored FTP password (legacy plaintext values pass through unchanged)
+		 *
+		 * @param string $stored Stored password
+		 * @return string Plain password, or an empty string on decryption failure
+		 */
+		private function decrypt_password($stored) {
+			if ( !is_string($stored) || strpos($stored, 'ENCv1:') !== 0 ) {
+				return $stored; // Legacy plaintext value: use as-is
+			}
+			if ( !function_exists('openssl_decrypt') || !in_array('aes-256-gcm', openssl_get_cipher_methods()) ) {
+				return ''; // Cannot decrypt: fail closed, the FTP connection will report an error
+			}
+			$raw = base64_decode(substr($stored, 6), true);
+			if ( $raw === false || strlen($raw) < 28 ) { // 12-byte IV + 16-byte auth tag minimum
+				return '';
+			}
+			$iv  = substr($raw, 0, 12);
+			$tag = substr($raw, 12, 16);
+			$decrypted = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', $this->get_encryption_key(), OPENSSL_RAW_DATA, $iv, $tag);
+			return ( $decrypted === false ) ? '' : $decrypted;
 		}
 	}
 }

@@ -39,9 +39,15 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_HTTP', false) ) {
 		 * @return bool Connection successful or not
 		 */
 		public function test_connection() {
+			// Security check (SSRF): only fetch valid URLs (HTTP and HTTPS protocols)
+			if ( !$this->is_valid_url($this->plugin->plugin_options['url']) ) {
+				trigger_error(__('Invalid URL: only HTTP and HTTPS protocols are supported', 'fg-joomla-to-wordpress'), E_USER_WARNING);
+				return false;
+			}
+			
 			$response = wp_remote_get($this->plugin->plugin_options['url'], array(
 				'timeout'		=> $this->plugin->plugin_options['timeout'],
-				'sslverify'		=> false,
+				'sslverify'		=> true,
 				'user-agent'	=> self::USER_AGENT, 
 			)); // Uses WordPress HTTP API
 			
@@ -80,12 +86,19 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_HTTP', false) ) {
 		 */
 		public function get_content($source) {
 			$content = false;
+			
+			// Security check (SSRF): only download valid URLs (external host or the Joomla site's one)
+			if ( !$this->is_valid_url($source) ) {
+				trigger_error(__('Invalid URL', 'fg-joomla-to-wordpress'), E_USER_WARNING);
+				return false;
+			}
+			
 			$source = str_replace(" ", "%20", $source); // for filenames with spaces
 			$source = str_replace("&amp;", "&", $source); // for filenames with &
 
 			$response = wp_remote_get($source, array(
 				'timeout'		=> $this->plugin->plugin_options['timeout'],
-				'sslverify'		=> false,
+				'sslverify'		=> true,
 				'user-agent'	=> self::USER_AGENT,
 			)); // Uses WordPress HTTP API
 			
@@ -106,6 +119,44 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_HTTP', false) ) {
 				}
 			}
 			return $content;
+		}
+		
+		/**
+		 * Check if a URL can be downloaded (security check against SSRF)
+		 *
+		 * Only the HTTP and HTTPS protocols are supported, and the host must either be a valid
+		 * external host (checked by WordPress core, which blocks private and reserved IP ranges)
+		 * or belong to the configured Joomla site.
+		 *
+		 * @param string $url URL to check
+		 * @return boolean Valid URL?
+		 */
+		private function is_valid_url($url) {
+			$scheme = parse_url($url, PHP_URL_SCHEME);
+			if ( empty($scheme) || !in_array(strtolower($scheme), array('http', 'https'), true) ) {
+				return false; // Only HTTP and HTTPS protocols are supported
+			}
+			
+			if ( wp_http_validate_url($url) ) {
+				return true; // Valid external host
+			}
+			
+			// Otherwise, allow only URLs hosted on the configured Joomla site (LAN or staging sources)
+			$parsed = parse_url($url);
+			if ( !is_array($parsed) || empty($parsed['host']) || isset($parsed['user']) || isset($parsed['pass']) ) {
+				return false; // Missing host or embedded credentials
+			}
+			
+			$site = parse_url(trailingslashit($this->plugin->plugin_options['url']));
+			if ( !is_array($site) || empty($site['host']) ) {
+				return false; // The configured Joomla site URL has no valid host
+			}
+			
+			// The host and the port must match the configured Joomla site
+			$site_port = isset($site['port'])? strval($site['port']) : '';
+			$parsed_port = isset($parsed['port'])? strval($parsed['port']) : '';
+			
+			return strtolower($site['host']) === strtolower($parsed['host']) && $site_port === $parsed_port;
 		}
 		
 	}

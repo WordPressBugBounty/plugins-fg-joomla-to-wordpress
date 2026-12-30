@@ -4,7 +4,7 @@ Plugin Uri: https://wordpress.org/plugins/fg-joomla-to-wordpress/
 Tags: joomla, mambo, elxis, import, migration
 Requires at least: 4.5
 Tested up to: 7.2
-Stable tag: 4.37.0
+Stable tag: 4.37.1
 Requires PHP: 5.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -242,6 +242,14 @@ https://www.youtube.com/watch?v=bXOQ70s6YS8
 
 == Changelog ==
 
+= 4.37.1 =
+* Fixed: Security check: only users with the 'import' capability can run actions
+* Fixed: Security check (SSRF): only fetch valid URLs (HTTP and HTTPS protocols)
+* Fixed: Security check: directories outside the FTP base directory are not listed (prevent path traversal)
+* Fixed: Security check: directories outside the base directory are not listed (prevent path traversal)
+* Fixed: Warning: ftp_close(): SSL_read on shutdown: error:0A000126:SSL routines::unexpected eof while reading
+* Fixed: Security check: FTP password is encrypted at rest and never sent to the browser (a blank field keeps the stored value)
+
 = 4.37.0 =
 * Fixed: Potential SQL injections
 
@@ -435,6 +443,14 @@ https://www.youtube.com/watch?v=bXOQ70s6YS8
 * Initial version: Import Joomla 1.5 sections, categories, posts and images
 
 == Upgrade Notice ==
+
+= 4.37.1 =
+Fixed: Security check: only users with the 'import' capability can run actions
+Fixed: Security check (SSRF): only fetch valid URLs (HTTP and HTTPS protocols)
+Fixed: Security check: directories outside the FTP base directory are not listed (prevent path traversal)
+Fixed: Security check: directories outside the base directory are not listed (prevent path traversal)
+Fixed: Warning: ftp_close(): SSL_read on shutdown: error:0A000126:SSL routines::unexpected eof while reading
+Fixed: Security check: FTP password is encrypted at rest and never sent to the browser (a blank field keeps the stored value)
 
 = 4.37.0 =
 Fixed: Potential SQL injections

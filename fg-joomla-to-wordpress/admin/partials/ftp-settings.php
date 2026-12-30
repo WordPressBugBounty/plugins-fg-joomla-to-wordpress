@@ -15,7 +15,7 @@
 				</tr>
 				<tr class="ftp_parameters">
 					<th scope="row"><label for="ftp_password"><?php _e('FTP password', 'fg-joomla-to-wordpress'); ?></label></th>
-					<td><input id="ftp_password" name="ftp_password" type="password" size="50" value="<?php echo esc_attr($data['ftp_password']); ?>" /></td>
+					<td><input id="ftp_password" name="ftp_password" type="password" size="50" value="" /> <small><?php _e('The saved password is kept when this field is left blank', 'fg-joomla-to-wordpress'); ?></small></td>
 				</tr>
 				<tr class="ftp_parameters">
 					<th scope="row"><?php _e('Protocol', 'fg-joomla-to-wordpress'); ?></th>
