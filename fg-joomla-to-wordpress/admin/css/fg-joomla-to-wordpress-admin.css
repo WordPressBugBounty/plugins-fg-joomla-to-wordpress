@@ -124,3 +124,8 @@
 	float: left;
 	padding-top: 10px;
 }
+
+/* Debug messages captured under WP_DEBUG, rendered in the single #logger box */
+.debug_msg {
+    color: #b06000;
+}

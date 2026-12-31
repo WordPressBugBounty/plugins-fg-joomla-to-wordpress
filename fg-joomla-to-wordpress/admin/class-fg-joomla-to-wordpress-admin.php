@@ -73,15 +73,12 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 			$this->plugin_name = $plugin_name;
 			$this->version = $version;
 			$this->faq_url = 'https://wordpress.org/plugins/fg-joomla-to-wordpress/faq/';
-			$upload_dir = wp_upload_dir();
-			$log_filename = $this->get_log_filename();
-			$this->log_file = $upload_dir['basedir'] . '/' . $log_filename;
-			$this->rename_old_log_file($upload_dir);
-			$this->log_file_url = $upload_dir['baseurl'] . '/' . $log_filename;
-			// Replace the protocol if the WordPress address is wrong in the WordPress General settings
-			if ( is_ssl() ) {
-				$this->log_file_url = preg_replace('/^https?/', 'https', $this->log_file_url);
-			}
+			// The log file lives in a private directory (never served by URL) and is read through
+			// the authenticated AJAX action fgj2wpp_logs: fixed name, randomness no longer needed
+			$this->log_file = $this->get_private_log_dir() . 'fgj2wp.log';
+			$this->migrate_legacy_log_files();
+			// @deprecated No log file is served by URL anymore: kept for add-on compatibility
+			$this->log_file_url = '';
 
 			// Progress bar
 			$this->progressbar = new FG_Joomla_to_WordPress_ProgressBar($this);
@@ -89,35 +86,68 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 		}
 		
 		/**
-		 * Get the log filename
+		 * Get (and create) the private directory holding the log file
 		 * 
-		 * @since 4.21.0
+		 * The log file is never served by URL: it lives outside the uploads
+		 * directory, behind an .htaccess deny rule and an index.php stub.
 		 * 
-		 * @return string Log filename
+		 * @since 4.38.0
+		 * 
+		 * @return string Absolute path of the private log directory (with trailing slash)
 		 */
-		private function get_log_filename() {
-			$option_key = 'fgj2wp_log_filename';
-			$log_filename = get_option($option_key, '');
-			if ( empty($log_filename) ) {
-				$random_string = substr(md5(wp_rand()), 0, 8);
-				$log_filename = 'fgj2wp-' . $random_string . '.logs';
-				add_option($option_key, $log_filename);
+		private function get_private_log_dir() {
+			$private_dir = WP_CONTENT_DIR . '/fg-private';
+			if ( !file_exists($private_dir) ) {
+				wp_mkdir_p($private_dir);
 			}
-			return $log_filename;
+			// Block direct HTTP access (Apache/LiteSpeed) and silence directory listing
+			$htaccess = $private_dir . '/.htaccess';
+			if ( !file_exists($htaccess) ) {
+				$hta_content = "# This directory holds the plugin log files: direct access is denied\n<IfModule mod_authz_core>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core>\n\tDeny from all\n</IfModule>\n";
+				file_put_contents($htaccess, $hta_content);
+			}
+			$index = $private_dir . '/index.php';
+			if ( !file_exists($index) ) {
+				$index_content = "<?php\n// Silence is golden.\n";
+				file_put_contents($index, $index_content);
+			}
+			return $private_dir . '/';
 		}
 
 		/**
-		 * Rename the old log file
+		 * Move the log files out of the public uploads directory (one-time migration)
 		 * 
-		 * @since 4.21.0
-		 * 
-		 * @param string $upload_dir WP upload directory
+		 * @since 4.38.0
 		 */
-		private function rename_old_log_file($upload_dir) {
-			$old_log_filename = $upload_dir['basedir'] . '/' . $this->plugin_name . '.logs';
-			if ( file_exists($old_log_filename) ) {
-				rename($old_log_filename, $this->log_file);
+		private function migrate_legacy_log_files() {
+			$upload_dir = wp_upload_dir();
+			// Log files created by previous versions inside the public uploads directory:
+			// random names (fgj2wp-xxxxxxxx.logs) or <plugin name>.logs. Move them to the
+			// private directory under the fixed name, or drop the public copy
+			$legacy_files = array($upload_dir['basedir'] . '/' . $this->plugin_name . '.logs');
+			$random_legacy = glob($upload_dir['basedir'] . '/fgj2wp-*.logs');
+			if ( is_array($random_legacy) ) {
+				$legacy_files = array_merge($legacy_files, $random_legacy);
 			}
+			foreach ( $legacy_files as $legacy_file ) {
+				if ( !file_exists($legacy_file) ) {
+					continue;
+				}
+				if ( !file_exists($this->log_file) ) {
+					rename($legacy_file, $this->log_file); // Move the old log file to the private directory
+				} else {
+					unlink($legacy_file); // The private log file already exists: drop the public copy
+				}
+			}
+			// Debug log files left in the public uploads directory by a previous version
+			// (public and guessable): delete them for good
+			foreach ( array('fgj2wp-debug.log', 'fgj2wp-debug.log.old') as $legacy_debug ) {
+				if ( file_exists($legacy_debug_file = $upload_dir['basedir'] . '/' . $legacy_debug) ) {
+					unlink($legacy_debug_file);
+				}
+			}
+			// Option created by the removed get_log_filename(): no longer used, clean it up
+			delete_option('fgj2wp_log_filename');
 		}
 		
 		/**
@@ -162,10 +192,10 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 				'internal_links_modified' => __( 'Internal links modified', 'fg-joomla-to-wordpress' ),
 			) );
 			wp_localize_script( $this->plugin_name, 'objectPlugin', array(
-				'log_file_url' => $this->log_file_url,
 				'progress_url' => $this->progressbar->get_url(),
 				'enable_ftp' => defined('FGJ2WPP_ENABLE_FTP'),
 				'legacy_enable_ftp' => defined('FGJ2WPP_USE_FTP'), // TODO To remove once the add-ons using it have been updated
+				'wp_debug' => $this->debug_enabled(),
 			));
 
 		}
@@ -192,9 +222,123 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 		 * @param string $message
 		 */
 		public function log($message) {
-			file_put_contents($this->log_file, "$message\n", FILE_APPEND);
+			// Log lines are plain text: strip any HTML (notices embed <br />, links, etc.)
+			// so notice or imported markup can never leak into the admin page via the log viewer.
+			$message = wp_strip_all_tags($message);
+			file_put_contents($this->log_file, rtrim($message, "\n") . "\n", FILE_APPEND);
 		}
-		
+
+		/**
+		 * Whether the debug channel is enabled
+		 * 
+		 * @since 4.38.0
+		 * 
+		 * @return bool
+		 */
+		public function debug_enabled() {
+			return defined('WP_DEBUG') && WP_DEBUG;
+		}
+
+		/**
+		 * Append a debug message to the private log file (WP_DEBUG only)
+		 * 
+		 * The file lives in a private directory and is read through an authenticated
+		 * AJAX action: still keep it free of sensitive data.
+		 * 
+		 * @since 4.38.0
+		 * 
+		 * @param string $message
+		 */
+		public function debug_log($message) {
+			if ( !$this->debug_enabled() ) {
+				return;
+			}
+			// Strip HTML at the write point: the log stays plain text even if a caller forgets to sanitize its message.
+			$message = wp_strip_all_tags($message);
+			// Prefix with [DEBUG] so the admin page can style it differently (orange)
+			file_put_contents($this->log_file, '[DEBUG] ' . rtrim($message, "\n") . "\n", FILE_APPEND | LOCK_EX);
+		}
+
+		/**
+		 * Capture a PHP error raised during an AJAX action instead of letting it be
+		 * displayed as HTML in the AJAX response. The error is stored in the private
+		 * log file (with a [DEBUG] prefix) and displayed on the admin page.
+		 * 
+		 * @since 4.38.0
+		 * 
+		 * @param int $errno
+		 * @param string $errstr
+		 * @param string $errfile
+		 * @param int $errline
+		 * @return bool True if the error was captured (default handling prevented), false for
+		 *              errors muted with @ or excluded from error_reporting.
+		 */
+		public function debug_error_handler($errno, $errstr, $errfile, $errline) {
+			// PHP calls custom handlers even for errors muted with @ or excluded from
+			// error_reporting: respect that intent (error_reporting() then returns a reduced
+			// mask without the muted level) and let the standard handler stay silent.
+			if ( !( error_reporting() & $errno ) ) {
+				return false;
+			}
+			$this->debug_log('[ERROR ' . $errno . '] ' . wp_strip_all_tags($errstr) . ' in ' . $errfile . ' on line ' . $errline);
+			return true;
+		}
+
+		/**
+		 * Capture a fatal error (ex: Allowed memory size exhausted) at the end of the request
+		 * 
+		 * @since 4.38.0
+		 */
+		public function debug_shutdown_handler() {
+			$error = error_get_last();
+			if ( $error !== null && in_array($error['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR), true) ) {
+				$this->debug_log('[FATAL] ' . wp_strip_all_tags($error['message']) . ' in ' . $error['file'] . ' on line ' . $error['line']);
+			}
+		}
+
+		/**
+		 * Send the tail of the log file to the admin page (single box)
+		 * 
+		 * Debug messages captured under WP_DEBUG are stored in the same file, prefixed
+		 * with [DEBUG]. The file is read through this authenticated endpoint instead of a public URL.
+		 * 
+		 * @since 4.38.0
+		 */
+		public function ajax_get_logs() {
+			if ( !current_user_can('import') ) {
+				wp_die( '', '', array('response' => 403) );
+			}
+			$log = $this->read_log_tail($this->log_file);
+			echo wp_json_encode(array('log' => $log));
+			wp_die();
+		}
+
+		/**
+		 * Read the tail of a log file (last 64 KB, last 200 lines)
+		 * 
+		 * @since 4.38.0
+		 * 
+		 * @param string $file Log file path
+		 * @return array Lines of the file
+		 */
+		private function read_log_tail($file) {
+			$lines = array();
+			if ( file_exists($file) ) {
+				$file_size = filesize($file);
+				$handle = fopen($file, 'r');
+				if ( $file_size > 65536 ) {
+					fseek($handle, $file_size - 65536);
+					fgets($handle); // Skip the partial line
+				}
+				while ( ($line = fgets($handle)) !== false ) {
+					$lines[] = rtrim($line, "\n");
+				}
+				fclose($handle);
+				$lines = array_slice($lines, -200); // Keep only the last 200 lines
+			}
+			return $lines;
+		}
+
 		/**
 		 * Store an admin notice
 		 */
@@ -274,7 +418,14 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 					echo $this->get_database_info();
 
 				} else {
-					ini_set('display_errors', true); // Display the errors that may happen (ex: Allowed memory size exhausted)
+					if ( $this->debug_enabled() ) {
+						// Capture PHP errors instead of echoing them as HTML in the AJAX response:
+						// they are stored in the private log file (with a [DEBUG] prefix) and displayed on the admin page.
+						set_error_handler(array($this, 'debug_error_handler'));
+						register_shutdown_function(array($this, 'debug_shutdown_handler'));
+					} else {
+						ini_set('display_errors', true); // Display the errors that may happen (ex: Allowed memory size exhausted)
+					}
 
 					// Empty the log file if we empty the WordPress content
 					if ( (($action == 'empty') && check_admin_referer('empty', 'fgj2wp_nonce_empty'))
@@ -426,7 +577,7 @@ if ( !class_exists('FG_Joomla_to_WordPress_Admin', false) ) {
 							if ( $this->test_database_connection() ) {
 								return array('status' => 'OK', 'message' => __('Connection successful', 'fg-joomla-to-wordpress'));
 							} else {
-								return array('status' => 'Error', 'message' => __('Connection failed', 'fg-joomla-to-wordpress') . '<br />' . __('See the errors in the log below', 'fg-joomla-to-wordpress'));
+								return array('status' => 'Error', 'message' => __('Connection failed', 'fg-joomla-to-wordpress') . '. ' . __('See the errors in the log below', 'fg-joomla-to-wordpress'));
 							}
 						}
 						break;
@@ -1402,9 +1553,9 @@ SQL;
 
 				// Debug info
 				if ( function_exists('wp_get_environment_type') && in_array(wp_get_environment_type(), array('local', 'development')) ) {
-					$this->display_admin_notice(sprintf("Memory used: %s bytes<br />\n", number_format(memory_get_peak_usage())));
+					$this->display_admin_notice(sprintf("Memory used: %s bytes", number_format(memory_get_peak_usage())));
 					$time_end = microtime(true);
-					$this->display_admin_notice(sprintf("Duration: %d sec<br />\n", $time_end - $time_start));
+					$this->display_admin_notice(sprintf("Duration: %d sec", $time_end - $time_start));
 				}
 
 				if ( $this->import_stopped() ) {
@@ -2744,7 +2895,9 @@ SQL;
 											$new_filename = basename($media['new_url']);
 											$encoded_new_filename = rawurlencode($new_filename);
 											$new_url = str_replace($new_filename, $encoded_new_filename, $media['new_url']);
-											$new_link = preg_replace('#(' . preg_quote($old_filename) . '|' . preg_quote($media['url_old_filename']) . ')#', $new_url, $new_link);
+											// Use a callback so the replacement URL is never interpreted as a backreference ($1, \1...)
+											$replacement_url = $new_url;
+											$new_link = preg_replace_callback('#(' . preg_quote($old_filename) . '|' . preg_quote($media['url_old_filename']) . ')#', function () use ($replacement_url) { return $replacement_url; }, $new_link);
 
 											if ( $link_type == 'img' ) { // images only
 												// Define the width and the height of the image if it isn't defined yet
@@ -2766,7 +2919,11 @@ SQL;
 												}
 
 												$align_class = ($alignment != '')? $alignment . ' ' : '';
-												$new_link = preg_replace('#<img(.*?)( class="(.*?)")?(.*) />#', "<img$1 class=\"$3 " . $align_class . 'size-full wp-image-' . $media['attachment_id'] . "\"$4" . $width_assertion . $height_assertion . ' />', $new_link);
+												// Use a callback so the concatenated values are never interpreted as backreferences ($1, \1...)
+												$img_class_prefix = $align_class . 'size-full wp-image-' . $media['attachment_id'];
+												$new_link = preg_replace_callback('#<img(.*?)( class="(.*?)")?(.*) />#', function ($m) use ($img_class_prefix, $width_assertion, $height_assertion) {
+													return '<img' . (isset($m[1]) ? $m[1] : '') . ' class="' . (isset($m[3]) ? $m[3] : '') . ' ' . $img_class_prefix . '"' . (isset($m[4]) ? $m[4] : '') . $width_assertion . $height_assertion . ' />';
+												}, $new_link);
 												$new_link = apply_filters('fgj2wp_process_content_media_links_new_link', $new_link, $link['old_link']);
 											}
 										}

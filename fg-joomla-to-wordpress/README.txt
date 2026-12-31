@@ -4,7 +4,7 @@ Plugin Uri: https://wordpress.org/plugins/fg-joomla-to-wordpress/
 Tags: joomla, mambo, elxis, import, migration
 Requires at least: 4.5
 Tested up to: 7.2
-Stable tag: 4.37.1
+Stable tag: 4.38.0
 Requires PHP: 5.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -242,6 +242,11 @@ https://www.youtube.com/watch?v=bXOQ70s6YS8
 
 == Changelog ==
 
+= 4.38.0 =
+* Security fix: Potential XSS stored in logs
+* Log files moved to a private directory and read via authenticated AJAX
+* Improved: debug messages are merged into the main log file (single private file)
+
 = 4.37.1 =
 * Fixed: Security check: only users with the 'import' capability can run actions
 * Fixed: Security check (SSRF): only fetch valid URLs (HTTP and HTTPS protocols)
@@ -443,6 +448,11 @@ https://www.youtube.com/watch?v=bXOQ70s6YS8
 * Initial version: Import Joomla 1.5 sections, categories, posts and images
 
 == Upgrade Notice ==
+
+= 4.38.0 =
+Security fix: Potential XSS stored in logs
+Log files moved to a private directory and read via authenticated AJAX
+Improved: debug messages are merged into the main log file (single private file)
 
 = 4.37.1 =
 Fixed: Security check: only users with the 'import' capability can run actions

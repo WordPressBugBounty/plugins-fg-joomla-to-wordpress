@@ -81,6 +81,12 @@ if ( !class_exists('FG_Joomla_to_WordPress_Download_FTP', false) ) {
 				return false;
 			}
 			
+			// Do not call WP_Filesystem on a dead connection: in PHP 8, ftp_pwd() throws a fatal
+			// TypeError when given false instead of an FTP\Connection (WP_Filesystem_FTPext::cwd()).
+			if ( !$this->is_connected() ) {
+				return false;
+			}
+			
 			return $this->ftp->is_dir($full_path);
 		}
 

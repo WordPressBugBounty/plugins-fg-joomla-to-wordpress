@@ -53,6 +53,9 @@
 		 */
 		stop_logger: function () {
 			that.is_logging = false;
+			clearTimeout(that.display_logs_timeout);
+			// Fetch the logs once more so messages logged at the end of the action are displayed
+			that.display_logs_timeout = setTimeout(that.fetch_logs, 1000);
 		},
 
 		/**
@@ -69,36 +72,58 @@
 		 */
 		display_logs: function () {
 			if ( $("#logger_autorefresh").is(":checked") ) {
-				$.ajax({
-					url: objectPlugin.log_file_url,
-					cache: false
-				}).done(function (result) {
-					$('#action_message').html(''); // Clear the action message
-					$("#logger").html('');
-					result.split("\n").forEach(function (row) {
-						if ( row.substr(0, 7) === '[ERROR]' || row.substr(0, 9) === '[WARNING]' || row === 'IMPORT STOPPED BY USER' ) {
-							row = '<span class="error_msg">' + row + '</span>'; // Mark the errors in red
-						}
-						// Test if the import is completed
-						else if ( row === 'IMPORT COMPLETED' ) {
-							row = '<span class="completed_msg">' + row + '</span>'; // Mark the completed message in green
-							$('#action_message').html(objectL10n.import_completed)
-								.removeClass('failure').addClass('success');
-						}
-						$("#logger").append(row + "<br />\n");
-
-					});
-					$("#logger").append('<span class="error_msg">' + that.fatal_error + '</span>' + "<br />\n");
-				}).always(function () {
-					if (that.is_logging) {
-						that.display_logs_timeout = setTimeout(that.display_logs, 1000);
-					}
-				});
+			that.fetch_logs();
 			} else {
-				if ( that.is_logging ) {
-					that.display_logs_timeout = setTimeout(that.display_logs, 1000);
+			if ( that.is_logging ) {
+				that.display_logs_timeout = setTimeout(that.display_logs, 1000);
 				}
 			}
+		},
+
+		/**
+		 * Fetch the log file through the authenticated AJAX endpoint and render it
+		 * in the single #logger box (polled every second: real time)
+		 */
+		fetch_logs: function () {
+			$.ajax({
+				url: ajaxurl,
+				data: { action: that.plugin_id + '_logs' },
+				cache: false,
+				dataType: 'json'
+			}).done(function (result) {
+				if ( !result ) {
+				return;
+				}
+				$('#action_message').html(''); // Clear the action message
+				$("#logger").html('');
+				var rows = Array.isArray(result.log) ? result.log : [];
+				rows.forEach(function (row) {
+					var $row;
+					if ( row.substr(0, 7) === '[ERROR]' || row.substr(0, 9) === '[WARNING]' || row === 'IMPORT STOPPED BY USER' ) {
+					$row = $('<span class="error_msg">').text(row); // Mark the errors in red (log lines may contain imported data: escape them)
+					}
+					// Test if the import is completed
+					else if ( row === 'IMPORT COMPLETED' ) {
+						$row = $('<span class="completed_msg">').text(row); // Mark the completed message in green
+						$('#action_message').html(objectL10n.import_completed)
+						.removeClass('failure').addClass('success');
+					}
+					// Debug lines captured under WP_DEBUG: stored in the same log with a [DEBUG] prefix, orange style
+					else if ( row.substr(0, 7) === '[DEBUG]' ) {
+						$row = $('<span class="debug_msg">').text(row);
+					} else {
+						$row = $('<span>').text(row);
+					}
+					$("#logger").append($row).append("<br />\n");
+
+				});
+				// fatal_error may contain server output (PHP errors, imported data): escape it
+				$("#logger").append($('<span class="error_msg">').text(that.fatal_error)).append("<br />\n");
+			}).always(function () {
+				if (that.is_logging) {
+					that.display_logs_timeout = setTimeout(that.display_logs, 1000);
+				}
+			});
 		},
 
 		/**
@@ -195,7 +220,7 @@
 				if ( typeof result.message !== 'undefined' ) {
 					$('#database_test_message').toggleClass('success', result.status === 'OK')
 						.toggleClass('failure', result.status !== 'OK')
-						.html(result.message);
+						.text(result.message);
 				}
 			}).fail(function (result) {
 				that.fatal_error = result.responseText;
@@ -259,7 +284,7 @@
 				if ( typeof result.message !== 'undefined' ) {
 					$('#download_test_message').toggleClass('success', result.status === 'OK')
 						.toggleClass('failure', result.status !== 'OK')
-						.html(result.message);
+						.text(result.message);
 				}
 			}).fail(function (result) {
 				that.fatal_error = result.responseText;
@@ -291,7 +316,7 @@
 				if ( typeof result.message !== 'undefined' ) {
 					$('#ftp_test_message').toggleClass('success', result.status === 'OK')
 						.toggleClass('failure', result.status !== 'OK')
-						.html(result.message);
+						.text(result.message);
 				}
 			}).fail(function (result) {
 				that.fatal_error = result.responseText;

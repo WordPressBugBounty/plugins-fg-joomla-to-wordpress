@@ -197,6 +197,7 @@ class FG_Joomla_to_WordPress {
 		$this->loader->add_action( 'load-importer-fgj2wp', $plugin_admin, 'add_help_tab', 20 );
 		$this->loader->add_action( 'admin_footer', $plugin_admin, 'display_notices', 20 );
 		$this->loader->add_action( 'wp_ajax_fgj2wp_import', $plugin_admin, 'ajax_importer' );
+		$this->loader->add_action( 'wp_ajax_fgj2wp_logs', $plugin_admin, 'ajax_get_logs' );
 		$this->loader->add_filter( 'fgj2wp_pre_import_check', $plugin_admin, 'pre_import_check', 10, 1 );
 		$this->loader->add_action( 'fgj2wp_post_import_categories', $plugin_admin, 'update_categories_hierarchy', 10, 2);
 		$this->loader->add_filter( 'fgj2wp_get_option_names', $plugin_admin, 'get_option_names', 10, 1 );
